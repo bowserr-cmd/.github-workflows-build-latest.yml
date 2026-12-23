@@ -1,0 +1,62 @@
+
+name: Build Latest FadCam
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK 36
+        run: sdkmanager "platforms;android-36"
+
+      - name: Clone patched Media3
+        run: |
+          git clone --depth 1 https://github.com/anonfaded/media3-patched.git /tmp/media3-patched
+
+      - name: Configure signing
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$HOME/fadcam.jks" \
+            -alias fadcam \
+            -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -dname "CN=FadCam Local Build"
+
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_HOME
+          media3.patched.path=/tmp/media3-patched
+          KEYSTORE_FILE=$HOME/fadcam.jks
+          KEYSTORE_PASSWORD=android
+          KEY_ALIAS=fadcam
+          KEY_PASSWORD=android
+          EOF
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDefaultDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FadCam-Latest
+          path: app/build/outputs/apk/default/debug/*.apk
